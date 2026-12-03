@@ -2,8 +2,10 @@ name: ths-watch
 
 on:
   schedule:
-    # 每小时第 7 分钟启动（避开整点高峰），启动后循环跑 55 分钟，实现近似连续监控
+    # 兜底：GitHub 自带定时（经常漏跑），保留当备份
     - cron: "7 * * * *"
+  repository_dispatch:
+    types: [ths-ping]        # cron-job.org 每 10 分钟从这里敲门唤醒
   workflow_dispatch:
     inputs:
       test_feishu:
@@ -51,10 +53,15 @@ jobs:
             exit 0
           fi
 
-          # 定时触发跑 11 轮（约 55 分钟），手动触发默认 1 轮
-          ROUNDS="${{ inputs.rounds }}"
-          if [ -z "$ROUNDS" ]; then ROUNDS=11; fi
-          echo "本轮共 $ROUNDS 轮"
+          # GitHub 兜底定时跑 11 轮（约 55 分钟）；
+          # cron-job.org 每 10 分钟 ping 一次，每次跑 1 轮就够
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            ROUNDS=11
+          else
+            ROUNDS="${{ inputs.rounds }}"
+            if [ -z "$ROUNDS" ]; then ROUNDS=1; fi
+          fi
+          echo "触发方式：${{ github.event_name }}，本轮共 $ROUNDS 轮"
 
           git config user.name  "ths-watch-bot"
           git config user.email "ths-watch-bot@users.noreply.github.com"
